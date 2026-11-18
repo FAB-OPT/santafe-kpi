@@ -5092,6 +5092,14 @@ function plFood(ms,ly){ const F=EXTRA&&EXTRA.pnlFull, src=F&&(ly?F.ly:F.actual);
   const it=plFlat().find(x=>x.parent==='revenue'); if(!it) return null; let t=0;
   for(const mm of ms){ const a=src[PL_MONKEY[mm-1]]; if(!a||typeof a[it.index]!=='number') return null; t+=a[it.index]; }
   return t; }
+/* LY รายเดือน (ล้านบาท) เมื่องบ LY ไม่ครบช่วง: เดือนละแหล่ง — งบ P&L LY → LY ในยอดรายเดือน → LY ในไฟล์ยอดรายสาขา 2 ปี
+   เดือนไหนไม่มีทั้งสามแหล่ง = ไม่แสดง LY (null) */
+function lyByMonth(ms){ let t=0;
+  for(const mm of ms){ let v=plFood([mm],1);
+    if(v==null){ const r=MONTHLY.find(x=>x.m===mm); if(r&&r.ly!=null) v=r.ly; }
+    if(v==null){ let s=0,n=0; brOfYear().forEach(b=>{ const x=b.m&&b.m[mm]; if(x&&x.ly>0){ s+=x.ly; n++; } }); if(n) v=s/1e6; }
+    if(v==null) return null; t+=v; }
+  return t; }
 function salesRow(r,ms){ if(!r) return r; let o=r;
   const a=plFood(ms);
   if(a!=null){ o=Object.assign({},r,{sales:a,salesSrc:'pl'}); const l=plFood(ms,1); if(l!=null) o.ly=l;
@@ -5099,7 +5107,7 @@ function salesRow(r,ms){ if(!r) return r; let o=r;
     /* ยอดจากงบครบทุกเดือนในช่วง แต่ไฟล์ยอดขายมีไม่ครบ (r.n < จำนวนเดือน): LY / แผน ที่รวมจากไฟล์ยอดขายครอบคลุมไม่ครบช่วง
        → LY ใช้ได้เฉพาะจากงบ · แผนเทียบเฉพาะเดือนที่มีแผน (ยอดของเดือนนั้นจากงบ) */
     if(r.n!=null&&ms&&r.n<ms.length){
-      if(l==null) o.ly=null;
+      if(l==null) o.ly=lyByMonth(ms);
       o.budget=null;
       if(r.budMs&&r.budMs.length){ const s=plFood(r.budMs); if(s!=null) o.budS=s; } } }
   /* SSSG ทั้งบริษัท: แถว SSSG ของไฟล์ Sales 2025_2026 (ชีต Santa Fe) ต้องมีครบทุกเดือนในช่วง · ไม่มีใช้ค่าจาก Daily Sale ตามเดิม */
@@ -6123,7 +6131,7 @@ function buildMain(m){
 
         const cSales=`<div class="ovc acc" data-kc="Total Sales"><span class="kv" hidden>฿${cur.sales.toFixed(1)}M</span>
           <div class="ovrow">
-            <div><div class="ovlab">Actual Sales${S.multi?' · '+S.lab:''}</div><div class="ovbig">${M1(cur.sales)}</div><div class="ovsub">LY ${M1(cur.ly)}${cur.salesSrc==='pl'?' · จากงบ P&L (รายได้ขายอาหารและเครื่องดื่ม)':''}</div></div>
+            <div><div class="ovlab">Actual Sales${S.multi?' · '+S.lab:''}</div><div class="ovbig">${M1(cur.sales)}</div><div class="ovsub">LY ${M1(cur.ly)}</div></div>
             ${''/* เอาแท่งแยกช่องทางออกจากการ์ด Actual Sales · ดูสัดส่วนช่องทางได้ที่หัวข้อ Sales Mix */}
             <div class="ovkpis">
               ${kpiB('Budget',BA?M1(BA.b):'—',BA?vbA:null,'vs Budget'+(BA?BA.note:''),'vs Budget')}
