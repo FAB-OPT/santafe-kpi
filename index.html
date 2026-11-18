@@ -5095,7 +5095,13 @@ function plFood(ms,ly){ const F=EXTRA&&EXTRA.pnlFull, src=F&&(ly?F.ly:F.actual);
 function salesRow(r,ms){ if(!r) return r; let o=r;
   const a=plFood(ms);
   if(a!=null){ o=Object.assign({},r,{sales:a,salesSrc:'pl'}); const l=plFood(ms,1); if(l!=null) o.ly=l;
-    if(ms.length===1&&ms[0]>1){ const p=plFood([ms[0]-1]); if(p) o.mom=(a/p-1)*100; } }
+    if(ms.length===1&&ms[0]>1){ const p=plFood([ms[0]-1]); if(p) o.mom=(a/p-1)*100; }
+    /* ยอดจากงบครบทุกเดือนในช่วง แต่ไฟล์ยอดขายมีไม่ครบ (r.n < จำนวนเดือน): LY / แผน ที่รวมจากไฟล์ยอดขายครอบคลุมไม่ครบช่วง
+       → LY ใช้ได้เฉพาะจากงบ · แผนเทียบเฉพาะเดือนที่มีแผน (ยอดของเดือนนั้นจากงบ) */
+    if(r.n!=null&&ms&&r.n<ms.length){
+      if(l==null) o.ly=null;
+      o.budget=null;
+      if(r.budMs&&r.budMs.length){ const s=plFood(r.budMs); if(s!=null) o.budS=s; } } }
   /* SSSG ทั้งบริษัท: แถว SSSG ของไฟล์ Sales 2025_2026 (ชีต Santa Fe) ต้องมีครบทุกเดือนในช่วง · ไม่มีใช้ค่าจาก Daily Sale ตามเดิม */
   const sf=FILT.zone==='all'&&ms&&ms.length&&ms.every(mm=>DETAIL[mm]&&DETAIL[mm].sssgFile)?ms.map(mm=>DETAIL[mm].sssgFile):null;
   if(sf){ const ty=sf.reduce((x,v)=>x+v.ty,0), ly=sf.reduce((x,v)=>x+v.ly,0);
@@ -6269,7 +6275,7 @@ function buildMain(m){
   { const scs=document.querySelector('#scopeBar .scs'); if(scs) scs.textContent=scopeTotals().sales.toFixed(1)+'M'; }
   if(scopeMonths().length>1 && FILT.zone==='all'){
     const note=`<div class="scopebar">📅 <b>${scopeLabel()}</b>`
-      + ` · <span>ยอดขายรวมในช่วง <b>${scopeTotals().sales.toFixed(1)}M</b></span></div>`;
+      + ` · <span>ยอดขายรวมในช่วง <b>${(()=>{ const r=SCP&&SCP.multi&&SCP.row?salesRow(SCP.row,SCP.ms):null; return (r&&r.sales!=null?r.sales:scopeTotals().sales).toFixed(1); })()}M</b></span></div>`;
     out.unshift(note);
   }
   $('#main').innerHTML=out.join('');
@@ -6334,8 +6340,12 @@ function inZone(r){ if(FILT.zone==='all') return true; const b=brOfScope(); if(b
 function filtZone(list){ return (list||[]).filter(inZone); }
 
 /* เดือนทั้งหมดในขอบเขตที่เลือก */
+/* เดือนที่มีงบ P&L (รายได้ขายอาหารและเครื่องดื่ม) — นับเป็นเดือนที่มีข้อมูลด้วย แม้ยังไม่มีไฟล์ยอดขายของเดือนนั้น
+   (เช่น Easy มีงบ ม.ค.–ต.ค. แต่ไฟล์ยอดขายเริ่ม เม.ย. → ยอดสะสมต้องรวม ม.ค.–มี.ค. จากงบด้วย) */
+function plMonths(){ const F=EXTRA&&EXTRA.pnlFull; if(!F||!F.actual||!F.meta) return [];
+  const out=[]; for(let mm=1;mm<=12;mm++) if(plFood([mm])!=null) out.push(mm); return out; }
 function scopeMonths(){
-  const have=MONTHLY.map(r=>r.m).sort((a,b)=>a-b);
+  const have=[...new Set([...MONTHLY.map(r=>r.m), ...plMonths()])].sort((a,b)=>a-b);
   if(!have.length) return [];
   if(FILT.mode==='quarter'){ const q=FILT.q||Math.ceil(curM/3); return have.filter(m=>Math.ceil(m/3)===q); }
   if(FILT.mode==='ytd')     return have.filter(m=>m<=curM);
