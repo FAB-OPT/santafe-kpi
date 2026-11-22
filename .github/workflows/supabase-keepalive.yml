@@ -1,0 +1,31 @@
+# Keep the free-tier Supabase project (OPT-ALL, used by this site to sync imported data) from being paused
+# for inactivity: Supabase pauses free projects that see no activity for 7 days.
+# Runs once a day and reads one row id from sfkpi_state (read-only) with the same public key the website uses.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 1 * * *'   # 08:17 Bangkok time, every day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read one row from sfkpi_state
+        env:
+          SB_URL: https://prkoyrorasldnqekhhtv.supabase.co
+          SB_KEY: sb_publishable_iNEgZgxU0QSn_WtCrRZtRg_5AbWjaQO   # public key, same as in index.html
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o body.json -w '%{http_code}' "$SB_URL/rest/v1/sfkpi_state?select=id&limit=1" -H "apikey: $SB_KEY")
+            echo "attempt $i: HTTP $code $(head -c 120 body.json)"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::Supabase did not answer with 200 — the project may already be paused. Restore it from the Supabase dashboard."
+          exit 1
