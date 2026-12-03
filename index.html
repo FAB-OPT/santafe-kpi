@@ -6838,7 +6838,11 @@ async function saveState(){
   const s={monthly:MONTHLY, detail:DETAIL, oy:Object.keys(OSS_YEARS).length?OSS_YEARS:undefined, by:BY_IMPORT||undefined, hr:Object.keys(HOURLY).length?HOURLY:undefined, cg:Object.keys(COGS_ALL).length?COGS_ALL:undefined, v:DATA_V, updatedAt:new Date().toISOString()};
   /* บันทึกในเครื่องไม่สำเร็จ (เช่น พื้นที่เบราว์เซอร์เต็ม) ต้องบอก ไม่งั้นเปิดเว็บใหม่ข้อมูลที่นำเข้าจะหายเงียบ ๆ */
   SAVE_ERR=null;
-  try{localStorage.setItem(brandStoreKey(DATA_BRAND),JSON.stringify(s))}catch(e){ console.warn(e); SAVE_ERR=e; }
+  try{localStorage.setItem(brandStoreKey(DATA_BRAND),JSON.stringify(s))}catch(e){
+    /* พื้นที่เบราว์เซอร์ไม่พอ: เก็บในเครื่องโดยไม่มีรายวัตถุดิบ (รายวัตถุดิบยังอยู่ในฐานกลางที่เข้ารหัส) */
+    try{ const cg={}; Object.keys(s.cg||{}).forEach(k=>{ const o=Object.assign({},s.cg[k]); delete o.it; cg[k]=o; });
+      localStorage.setItem(brandStoreKey(DATA_BRAND),JSON.stringify(Object.assign({},s,{cg:s.cg?cg:undefined,updatedAt:''}))); }
+    catch(e2){ console.warn(e2); SAVE_ERR=e2; } }
   await syncPush(brandStoreKey(DATA_BRAND),s);
   if(dbDoc&&DATA_BRAND==='kt'){ saving=true; try{ await dbDoc.set(s); }catch(e){ console.warn(e); showMsg('บันทึกขึ้นระบบไม่สำเร็จ (เก็บไว้ในเครื่องนี้แล้ว): '+(e.message||e.code),'err'); } saving=false; }
   applyState(s);
@@ -7477,11 +7481,11 @@ function parseCogs(wb,fname){
   const num=v=>{ const x=typeof v==='number'?v:parseFloat(String(v==null?'':v).replace(/,/g,'')); return isFinite(x)?x:0; };
   const rec=[]; let ym=null;
   if(sh.kind==='csv'){
-    const H=sh.H, ix=n=>H.indexOf(n), iN=ix('BranchName'), iC=ix('ItemCode'), iD=ix('ItemDesc'), iS=ix('SaleAmount'), iTu=ix('TheoUsed'), iTc=ix('TotalTheoCost'), iAu=ix('ActualUsed'), iAc=ix('TotalActualCost'), iCat=ix('CategoryName');
+    const H=sh.H, ix=n=>H.indexOf(n), iN=ix('BranchName'), iC=ix('ItemCode'), iD=ix('ItemDesc'), iS=ix('SaleAmount'), iTu=ix('TheoUsed'), iTc=ix('TotalTheoCost'), iAu=ix('ActualUsed'), iAc=ix('TotalActualCost'), iCat=ix('CategoryName'), iU=ix('UnitName');
     for(let r=sh.hi+1;r<rs.length;r++){ const a=rs[r]; if(!a) continue;
       const nm=String(a[iN]==null?'':a[iN]).trim(), m=nm.match(/^(\d{4})\s*(.*)$/); if(!m||!brandCodeOk(m[1])) continue;
       if(iCat>=0&&/^(06-|07-|Z\s*-)/.test(String(a[iCat]||'').trim())) continue;   /* ตัดหมวดที่ไม่ใช่วัตถุดิบอาหาร + สาขาแบรนด์อื่น ให้ตรงกับรายงาน 401 */
-      rec.push({c:m[1],n:m[2],sale:num(a[iS]),item:String(a[iC]||''),desc:String(a[iD]||''),tu:num(a[iTu]),tc:num(a[iTc]),au:num(a[iAu]),ac:num(a[iAc])}); }
+      rec.push({c:m[1],n:m[2],sale:num(a[iS]),item:String(a[iC]||''),desc:String(a[iD]||''),tu:num(a[iTu]),tc:num(a[iTc]),au:num(a[iAu]),ac:num(a[iAc]),cat:iCat>=0?String(a[iCat]||'').trim():'',unit:iU>=0?String(a[iU]||'').trim():''}); }
     ym=cgYM(fname,rs);
   } else {
     /* คอลัมน์อ่านจากแถวหัวตาราง (Theo · Theo Cost · % · Actual · ต้นทุนจริง) — รายงานที่ออกทั้งบริษัทกับที่ออกรายสาขามีตำแหน่งคอลัมน์ไม่เท่ากัน */
@@ -7490,17 +7494,18 @@ function parseCogs(wb,fname){
     if(!hdr) throw new Error('ไม่พบหัวตาราง Theo / Theo Cost / Actual ในรายงาน 401');
     const strs=a=>a.slice(1).filter(v=>v!=null&&String(v).trim()!==''&&isNaN(+v));
     const nz=(a,k)=>typeof a[k]==='number'?a[k]:(typeof a[k+1]==='number'?a[k+1]:num(a[k]));
-    let cur=null, pend=null, curN='';
+    let cur=null, pend=null, curN='', curCat='';
     for(const a of rs){ if(!a) continue;
       if(a[0]==='จำนวนการขาย'){ const v=a.find((x,k)=>k>0&&typeof x==='number'); if(v==null) continue;
         const hd=cur&&rec.filter(x=>x.c===cur&&x.head).pop();
         if(hd&&!hd.sale&&!rec.some(x=>x.c===cur&&!x.head)) hd.sale=num(v); else pend=num(v); continue; }
       if(a[0]==='สาขา'){ const t=strs(a).map(v=>String(v).trim()).find(v=>/^\d{4}\b/.test(v)); const m=t&&t.match(/^(\d{4})\s*:?\s*(.*)$/); cur=m&&brandCodeOk(m[1])?m[1]:null; curN=m?m[2]:''; if(cur) rec.push({c:cur,n:curN,sale:pend==null?0:pend,item:'',desc:'',tu:0,tc:0,au:0,ac:0,head:1}); pend=null; continue; }
       if(!cur) continue;
+      if(a[0]==='หมวดสินค้า'){ curCat=String(strs(a)[0]||'').trim(); continue; }
       const code=a[0]!=null?String(a[0]).trim():'', ds=strs(a)[0];
       if(ds&&/^[A-Za-z]{1,4}\d{3,}/.test(code)){
         const hd=rec.filter(x=>x.c===cur&&x.head).pop();
-        rec.push({c:cur,n:curN,sale:hd?hd.sale:0,item:code,desc:String(ds),tu:num(a[hdr.tu]),tc:num(a[hdr.tc]),au:num(a[hdr.au]),ac:nz(a,hdr.ac)}); } }
+        rec.push({c:cur,n:curN,sale:hd?hd.sale:0,item:code,desc:String(ds),tu:num(a[hdr.tu]),tc:num(a[hdr.tc]),au:num(a[hdr.au]),ac:nz(a,hdr.ac),cat:curCat,unit:String(strs(a)[1]||'').trim()}); } }
     ym=cgThaiPeriod(rs)||cgYM(fname,rs);
   }
   if(!ym) throw new Error('ดูเดือน-ปีของรายงานไม่ได้ — ตั้งชื่อไฟล์ให้มีช่วงวันที่ เช่น "rptCOGSReport.csv 1-30 Sep"');
@@ -7509,16 +7514,19 @@ function parseCogs(wb,fname){
   const ua={}, ut={};
   rec.forEach(x=>{ if(!x.item) return; if(x.au>0&&x.ac>0) (ua[x.item]=ua[x.item]||[]).push(x.ac/x.au); if(x.tu>0&&x.tc>0) (ut[x.item]=ut[x.item]||[]).push(x.tc/x.tu); });
   const mA={}, mT={}; Object.keys(ua).forEach(k=>mA[k]=med(ua[k])); Object.keys(ut).forEach(k=>mT[k]=med(ut[k]));
-  const adj=[], br={};
+  const adj=[], br={}, IT={I:{},b:{}}, r2=v=>Math.round(v*100)/100, r4=v=>Math.round(v*1e4)/1e4;
   rec.forEach(x=>{ const o=br[x.c]||(br[x.c]={n:x.n,s:0,t:0,a:0}); if(x.head||x.sale&&!o.s) o.s=x.sale||o.s; if(x.head) return;
     let tc=x.tc, ac=x.ac, fix=false;
     if(x.au>0&&x.ac>0&&mA[x.item]&&x.ac/x.au>20*mA[x.item]){ ac=x.au*mA[x.item]; fix=true; }
     if(x.tu>0&&x.tc>0&&mT[x.item]&&x.tc/x.tu>20*mT[x.item]){ tc=x.tu*mT[x.item]; fix=true; }
     if(fix) adj.push({c:x.c,item:x.item,desc:x.desc,tc0:Math.round(x.tc),ac0:Math.round(x.ac),tc1:Math.round(tc),ac1:Math.round(ac)});
-    o.t+=tc; o.a+=ac; });
+    o.t+=tc; o.a+=ac;
+    if(x.item&&(x.tu||tc||x.au||ac)){ if(!IT.I[x.item]) IT.I[x.item]=[x.desc,x.unit||'',String(x.cat||'').replace(/^\d+\s*-\s*/,'')||'อื่น ๆ'];
+      (IT.b[x.c]=IT.b[x.c]||[]).push([x.item,r4(x.tu),r2(tc),r4(x.au),r2(ac)]); } });
   Object.keys(br).forEach(c=>{ const o=br[c]; o.s=Math.round(o.s*100)/100; o.t=Math.round(o.t*100)/100; o.a=Math.round(o.a*100)/100; if(!(o.s>0)&&!(o.t>0)&&!(o.a>0)) delete br[c]; });
   const codes=Object.keys(br); if(!codes.length) throw new Error('ไม่พบแถวสาขา (รหัส 4 หลัก) ในรายงานนี้');
-  return {y:ym.y,m:ym.m,key:ym.y+'-'+String(ym.m).padStart(2,'0'),br,adj,branches:codes.length,fmt:sh.kind,
+  Object.keys(IT.b).forEach(c=>{ if(!br[c]) delete IT.b[c]; });
+  return {y:ym.y,m:ym.m,key:ym.y+'-'+String(ym.m).padStart(2,'0'),br,adj,it:IT,branches:codes.length,fmt:sh.kind,
     sale:codes.reduce((a,c)=>a+br[c].s,0),act:codes.reduce((a,c)=>a+br[c].a,0),theo:codes.reduce((a,c)=>a+br[c].t,0)}; }
 function cgCount(y,m){ const d=COGS[y+'-'+String(m).padStart(2,'0')]; return d?Object.keys(d.br||{}).length:0; }
 
@@ -7534,7 +7542,16 @@ let COGS_BUNDLE=null, COGSI={}, COGS_ERR="";
 /* รายงาน 401: เก็บข้อมูลทุกสาขาไว้ชุดเดียว (COGS_ALL) แล้วแสดงตามแบรนด์: KT = รหัส 50xx · Easy = รหัส 55xx (COGS = มุมมองของแบรนด์ที่เปิดอยู่) */
 let COGS_ALL={};
 const cgCodeOk=(b,c)=>b==='ez'?/^55[0-9]{2}$/.test(String(c)):(b==='kt'?/^50[0-9]{2}$/.test(String(c)):false);
+/* เดือนที่นำเข้าเอง (rptCOGSReport / รายงาน 401) เก็บรายวัตถุดิบไว้ใน it = {I:{รหัส:[ชื่อ,หน่วย,หมวด]}, b:{สาขา:[[รหัส,จำนวนสูตร,std,จำนวนจริง,act]]}}
+   แปลงเป็นรูปแบบเดียวกับชุดรายละเอียด (cogs401.enc.json) เพื่อให้คลิกสาขาดูรายหมวด/รายวัตถุดิบได้เหมือนกัน */
+function cgByOf(it){ const by={}, I=it.I||{};
+  Object.keys(it.b||{}).forEach(c=>{ const g={};
+    it.b[c].forEach(r=>{ const m=I[r[0]]||['','','อื่น ๆ'], k=m[2]||'อื่น ๆ', o=g[k]||(g[k]=[k,0,0,[]]);
+      o[1]+=r[2]; o[2]+=r[4]; o[3].push([r[0],m[0],m[1],r[1],r[2],r[3],r[4]]); });
+    by[c]=Object.values(g).map(o=>{ o[1]=Math.round(o[1]*100)/100; o[2]=Math.round(o[2]*100)/100; return o; }); });
+  return by; }
 function cgRebuild(){ const B=(typeof DATA_BRAND!=='undefined')?DATA_BRAND:'kt', V={};
+  Object.keys(COGS_ALL).forEach(k=>{ const d=COGS_ALL[k]; if(d&&d.it&&d.it.b&&(!COGSI[k]||COGSI[k].at!==d.at)) COGSI[k]={note:'',by:cgByOf(d.it),at:d.at}; });
   Object.keys(COGS_ALL).forEach(k=>{ const d=COGS_ALL[k]; if(!d) return; const br={};
     Object.keys(d.br||{}).forEach(c=>{ if(cgCodeOk(B,c)) br[c]=d.br[c]; });
     if(!Object.keys(br).length) return;
@@ -7620,7 +7637,7 @@ function cogsReport(m){
         <td class="n"><span class="cgp ${good(r.diff)}">${cgSg(r.diff,0)}</span></td><td class="n">${r.cmp==null?'—':r.cmp.toFixed(1)+'%'}</td><td class="bc">${bar(r)}</td><td class="n"><span class="cgp ${good(r.d)}">${r.d==null?'—':cgSg(r.d)}</span></td></tr>`+(op?`<tr class="cg-dtr"><td colspan="9">${cgDetail(r.c,IT[r.c],q)}</td></tr>`:''); }).join('')||`<tr><td colspan="9" class="cg-empty">ไม่พบสาขาตามคำค้น</td></tr>`}
       </table></div>
       ${(!q&&total>10)?`<div class="cg-more"><button type="button" data-cgall="${CGS.all?0:1}">${CGS.all?'ย่อเหลือ 10 สาขาแรก ▴':`ดูทั้งหมด (${total} สาขา) ▾`}</button></div>`:''}
-      <div class="cg-foot">ข้อมูลจากรายงาน 401 · ${D.branches||Object.keys(D.br).length} สาขา${IT?' · คลิกสาขาเพื่อดูรายหมวดและวัตถุดิบ':(COGS_ERR?' · <b style="color:#c42323">'+COGS_ERR+'</b>':' · ยังไม่มีรายละเอียดรายวัตถุดิบของเดือนนี้')} · ${MONTH_FULL[km-1]} ${YEAR}${CGS.cmp==='lm'&&P?` · เทียบ ${MONTH_FULL[+cmpKey.slice(5)-1]}`:''}${adjN?` · ปรับรายการราคาต่อหน่วยผิดปกติ ${adjN} รายการ (${D.adj.slice(0,2).map(x=>x.c+' '+String(x.desc).replace(/\s*[(（].*$/,'')).join(', ')}${adjN>2?' …':''}) ใช้ราคากลางทุกสาขาแทน`:''}</div>
+      <div class="cg-foot">ข้อมูลจากรายงาน 401 · ${D.branches||Object.keys(D.br).length} สาขา${IT?' · คลิกสาขาเพื่อดูรายหมวดและวัตถุดิบ':(COGS_ERR?' · <b style="color:#c42323">'+COGS_ERR+'</b>':' · ยังไม่มีรายละเอียดรายวัตถุดิบของเดือนนี้ (นำเข้าไฟล์ rptCOGSReport หรือรายงาน 401 ของเดือนนี้อีกครั้ง ระบบจะเก็บรายวัตถุดิบให้)')} · ${MONTH_FULL[km-1]} ${YEAR}${CGS.cmp==='lm'&&P?` · เทียบ ${MONTH_FULL[+cmpKey.slice(5)-1]}`:''}${adjN?` · ปรับรายการราคาต่อหน่วยผิดปกติ ${adjN} รายการ (${D.adj.slice(0,2).map(x=>x.c+' '+String(x.desc).replace(/\s*[(（].*$/,'')).join(', ')}${adjN>2?' …':''}) ใช้ราคากลางทุกสาขาแทน`:''}</div>
     </div></div>`;
 }
 function cogsRefresh(){ const el=document.getElementById('cogsrep'); if(!el) return; const m=+el.dataset.m||12;
@@ -8238,7 +8255,8 @@ async function importFileOne(file){
       /* ไฟล์เดือนเดิมนำเข้าซ้ำ = อัปเดตเฉพาะสาขาที่อยู่ในไฟล์ (ไฟล์แก้เฉพาะสาขาไม่ลบสาขาอื่นของเดือนนั้น) */
       const old=COGS_ALL[R.key], got=Object.keys(R.br), merged=!!old&&got.length<Object.keys(old.br).filter(c=>cgCodeOk(DATA_BRAND,c)).length;
       const nb=Object.assign({},old?old.br:{},R.br), na=((old&&old.adj)||[]).filter(x=>!R.br[x.c]).concat(R.adj);
-      COGS_ALL[R.key]={file:file.name,at:Date.now(),fmt:R.fmt,br:nb,adj:na,branches:Object.keys(nb).length}; cgRebuild();
+      const oi=(old&&old.it)||{I:{},b:{}}, ni={I:Object.assign({},oi.I,R.it.I),b:Object.assign({},oi.b,R.it.b)};   /* รายวัตถุดิบ: สาขาในไฟล์แทนของเดิม สาขาอื่นคงไว้ */
+      COGS_ALL[R.key]={file:file.name,at:Date.now(),fmt:R.fmt,br:nb,adj:na,it:ni,branches:Object.keys(nb).length}; cgRebuild();
       IMP.months=R.y===YEAR?[R.m]:[]; await saveState();
       finish('นำเข้ารายงานต้นทุนสินค้าขายสำเร็จ: '+MONTH_FULL[R.m-1]+' '+R.y+' · '+R.branches+' สาขา'+(merged?' (อัปเดตเฉพาะสาขาในไฟล์ · รวมเป็น '+(COGS[R.key]||{}).branches+' สาขา)':'')+' · ยอดขาย '+(R.sale/1e6).toFixed(1)+'M · ต้นทุนจริง '+(R.act/R.sale*100).toFixed(1)+'% (มาตรฐาน '+(R.theo/R.sale*100).toFixed(1)+'%)'+(R.adj.length?' · ปรับรายการราคาผิดปกติ '+R.adj.length+' รายการ':'')+(/csv/.test(R.fmt)&&!/20\d{2}/.test(file.name)?' · ไฟล์ไม่ระบุปี ใช้ปี '+R.y:'')+' — ดูที่หน้า Profit ต่อท้าย Branch × Month Matrix','ok');
       return; }
