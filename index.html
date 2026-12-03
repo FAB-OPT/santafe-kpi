@@ -2894,6 +2894,7 @@ function plSection(m){
   if(!months.length){ // เดือนที่เลือกยังไม่มีงบ → ใช้เดือนล่าสุดที่มี
     const avail=Object.keys(F.actual).map(k=>PL_MONKEY.indexOf(k)+1).filter(x=>x>0).sort((a,b)=>a-b);
     if(!avail.length) return null; months=[avail[avail.length-1]]; fallback=true; }
+  window.PL_FB=fallback?months[0]:0;   /* การ์ดหน้ารวมใช้บอกว่าเดือนที่เลือกยังไม่มีงบ (ไม่โชว์ตัวเลขเดือนอื่นแทน) */
   const lastM=months[months.length-1];
   const src = PLS.branch==='all' ? F.actual : (F.branch&&F.branch[PLS.branch]);
   const cur=plVals(src,months); if(!cur) return null;
@@ -9113,6 +9114,8 @@ function tile(t){
         rows:[b&&['ยอดเฉลี่ยต่อบิล',b.v], c&&['ลูกค้าเฉลี่ยต่อบิล',c.v+' คน']].filter(Boolean)}; }
     case 'cost': { const n=document.querySelector('#pl .plk.dark'), rv=n&&T('.plks',n), cc=[...document.querySelectorAll('#pl .plcc .plccv b')].map(x=>x.textContent.trim());
       const mg=rv&&rv.split(' ของรายได้')[0];
+      if(window.PL_FB&&n) return {l:'ยังไม่มีงบกำไรขาดทุนเดือนนี้', v:'—',
+        rows:[['นำเข้าไฟล์ PL เพื่อดูตัวเลข',''], ['งบล่าสุดที่มี: '+MONTH_FULL[window.PL_FB-1],'กำไรสุทธิ '+T('.plkv',n)]]};
       return {l:'กำไรสุทธิ', v:n&&T('.plkv',n),
         rows:[mg&&['อัตรากำไรสุทธิ',mg], cc[0]&&['%COS ต้นทุนอาหาร',cc[0]], cc[1]&&['%COL ค่าแรง',cc[1]]].filter(Boolean)}; }
     case 'insight': { const g=k=>T('#insight [data-pk="'+k+'"]');
