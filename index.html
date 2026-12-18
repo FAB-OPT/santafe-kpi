@@ -1966,6 +1966,10 @@ table tr.hi td .pill.neg{color:#C82A40}table tr.hi td .pill.pos{color:#08794F}
 
 /* ===== Profitability (ดีไซน์ใหม่): KPI + waterfall + การ์ดต้นทุน ===== */
 .plks5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.plks5.bt .plkv{font-size:clamp(15px,1.45vw,26px);letter-spacing:-.01em}
+@media (min-width:1101px) and (max-width:1300px){.plks5.bt .plk{padding:14px 14px}.plks5.bt .plkv{font-size:15px}}
+@media (max-width:600px){.plks5.bt .plk{padding:14px 12px}.plks5.bt .plkv{font-size:14.5px}}
+.plbar .plunit{margin-left:auto;display:inline-flex;gap:2px;background:#EEF1F5;border-radius:999px;padding:3px;flex-shrink:0}
 @media (max-width:1100px){.plks5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .plk{background:#fff;border:1px solid rgba(15,23,42,.05);border-radius:18px;padding:16px 20px;box-shadow:0 8px 22px -18px rgba(15,23,42,.3)}
 .plkl{font-size:13px;color:#7B8494;font-weight:600}
@@ -2862,7 +2866,10 @@ const EMPTY = t => `<div class="empty">ยังไม่มีข้อมู�
 
 
 /* ========================= P&L ผังบัญชีเต็ม (ข้อ 5) ========================= */
-const PLS={showSub:false, cmpLM:true, cmpLY:false, sort:'chart', branch:'all', open:{}, cmp:[], closed:false};
+const PLS={showSub:false, cmpLM:true, cmpLY:false, sort:'chart', branch:'all', open:{}, cmp:[], closed:false, unit:'m'};
+/* หน่วยเงินของหัวข้อ P&L: m = ล้านบาท (ย่อ M/K) · b = บาทเต็ม · จำค่าที่เลือกไว้ในเครื่อง */
+try{ if(localStorage.getItem('sf-pl-money')==='b') PLS.unit='b'; }catch(e){}
+const BT = v => v==null||isNaN(v) ? '—' : Math.round(v*1e6).toLocaleString('en-US');      // ล้านบาท → บาทเต็ม
 const PL_TH={revenue:'รายได้รวม','rev-food':'รายได้อาหารและเครื่องดื่ม','rev-other':'รายได้อื่น',
   cogs:'ต้นทุนขาย (COS)','cogs-fresh':'วัตถุดิบสด','cogs-semi':'กึ่งสำเร็จรูป','cogs-frozen':'แช่แข็ง','cogs-dry':'ของแห้ง','cogs-bev':'เครื่องดื่มและของหวาน','cogs-misc':'ค่าใช้จ่ายเบ็ดเตล็ด','cogs-pack':'บรรจุภัณฑ์','cogs-finished':'สินค้าสำเร็จรูป','cogs-gas':'แก๊ส','cogs-transport':'ขนส่ง',
   gp1:'กำไรหลัง COS', labor:'ค่าแรง (COL)','labor-mgr':'เงินเดือนผู้จัดการ','labor-staff':'เงินเดือนพนักงาน','labor-edu':'สนับสนุนการศึกษา','labor-bonus':'โบนัส','labor-contrib':'สมทบกองทุน','labor-uniform':'ยูนิฟอร์ม','labor-training':'ฝึกอบรม','labor-welfare':'สวัสดิการ',
@@ -2911,7 +2918,7 @@ function plSection(m){
   const ly = !cmpMode && PLS.cmpLY&&lyHas ? plVals(lySrc,months) : null;
   const rev=cur[0]||1, revP=prev?(prev[0]||1):null, revL=ly?(ly[0]||1):null;
   /* เก็บเป็นล้านบาท · ทั้งบริษัทแสดงเป็น M · รายสาขาแสดงเป็น K */
-  const fmOf=br=>v=>v==null?'—':(br?KM(v):MM(v));
+  const fmOf=br=>v=>v==null?'—':(PLS.unit==='b'?BT(v):(br?KM(v):MM(v)));
   const fm=fmOf(PLS.branch!=='all');
   const pc=(v,base)=>v==null?'—':(v/base*100).toFixed(1)+'%';
   const dl=(a,b)=>{ if(a==null||b==null) return '—'; const d=a-b; return (d>0?'+':(d<0?'−':''))+fm(Math.abs(d)); };
@@ -2980,6 +2987,7 @@ function plSection(m){
       <label class="plchip"><input type="checkbox" id="plLM" ${PLS.cmpLM&&!cmpMode?'checked':''} ${cmpMode?'disabled':''}> เทียบ${months.length===1?'เดือน':'ช่วง'}ก่อน${pm.length?` (${RNG(pm)} ${YEAR})`:''}</label>
       <label class="plchip"><input type="checkbox" id="plLY" ${PLS.cmpLY&&lyHas&&!cmpMode?'checked':''} ${!lyHas||cmpMode?'disabled':''}> เทียบ LY (${RNG(months)} ${YEAR-1})${!lyHas?' <span class="hint">(ไม่มีข้อมูล LY ของเดือนนี้)</span>':''}</label>
       ${isJD()&&JD_CLOSED.size?`<label class="plchip" title="สาขาที่ไม่มีงบในเดือนล่าสุดของไฟล์"><input type="checkbox" id="plClosed" ${PLS.closed?'checked':''}> รวมสาขาปิด (${JD_CLOSED.size})</label>`:''}
+      <span class="cosm-unit plunit" role="group" aria-label="หน่วยเงิน"><button type="button" data-plu="m" class="${PLS.unit==='b'?'':'on'}">ล้านบาท</button><button type="button" data-plu="b" class="${PLS.unit==='b'?'on':''}">บาท</button></span>
     </div>`;
   const sub=`${fallback?label(lastM)+' (เดือนล่าสุดที่มีงบกำไรขาดทุน)':scopeLabel()} · ${PLS.branch==='all'?'ทั้งบริษัท':'สาขา '+brName(PLS.branch)} · หน่วย: บาท`;
   /* ---------- การ์ด "จากรายได้สู่กำไรสุทธิ" (KPI + waterfall) และการ์ด "ต้นทุนและค่าใช้จ่าย" ---------- */
@@ -3000,7 +3008,7 @@ function plSection(m){
     let lo=0; { let l=0; WF.forEach(([nm,id,k])=>{ const v=cur[idx(id).index]; if(k==='t') l=v; else l=l-v; lo=Math.min(lo,l); }); }
     const hi=rev*1.02, Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
     let lvl=0, g=`<line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#E4E8EE"/>`;
-    const lab=v=>isCo?v.toFixed(1):fm(v);
+    const lab=v=>PLS.unit==='b'?BT(v):(isCo?v.toFixed(1):fm(v));
     WF.forEach(([nm,id,k,c],i)=>{ const v=cur[idx(id).index], cx=L+colW*(i+.5);
       let y0,y1,txt,tc=c;
       if(k==='t'){ y0=Y(Math.max(v,0)); y1=Y(Math.min(v,0)); lvl=v; txt=lab(v); if(v<0) tc='#DC2626'; }
@@ -3014,8 +3022,8 @@ function plSection(m){
         const np=e.v[0]?e.v[ni]/e.v[0]*100:null;
         return `<div class="st ${np==null?'':cls(np)}"><div class="l">${e.name}</div><div class="v">${np==null?'—':np.toFixed(1)+'%'}</div><div class="s">กำไรสุทธิ ${fmOf(e.br)(e.v[ni])} · รายได้ ${fmOf(e.br)(e.v[0])}</div></div>`; }).join('')}</div>`
     :`<div class="plblock"><div class="grp big">จากรายได้สู่กำไรสุทธิ<span class="gr">${perLbl}</span></div>
-      <div class="plks5">${kpiT('รายได้รวม','revenue')}${kpiT('ต้นทุนขาย (COS)','cogs',false,true)}${kpiT('ค่าแรง (COL)','labor',false,true)}${kpiT('กำไรจากการดำเนินงาน (OP)','op')}${kpiT('กำไรสุทธิ','net',true)}</div>
-      ${waterfall?`<div class="plwfw">${waterfall}</div><div class="plwfn">หน่วย: ${isCo?'ล้านบาท':'พันบาท'} · SG&amp;A, OPEX, ส่วนกลาง, ค่าเสื่อม ตัวเลขใต้ชื่อคือ % ของรายได้</div>`:''}</div>`;
+      <div class="plks5${PLS.unit==='b'?' bt':''}">${kpiT('รายได้รวม','revenue')}${kpiT('ต้นทุนขาย (COS)','cogs',false,true)}${kpiT('ค่าแรง (COL)','labor',false,true)}${kpiT('กำไรจากการดำเนินงาน (OP)','op')}${kpiT('กำไรสุทธิ','net',true)}</div>
+      ${waterfall?`<div class="plwfw">${waterfall}</div><div class="plwfn">หน่วย: ${PLS.unit==='b'?'บาท':(isCo?'ล้านบาท':'พันบาท')} · SG&amp;A, OPEX, ส่วนกลาง, ค่าเสื่อม ตัวเลขใต้ชื่อคือ % ของรายได้</div>`:''}</div>`;
   /* การ์ดต้นทุนและค่าใช้จ่าย: %COS / %COL + กราฟแยกต้นทุนหลัก/ค่าใช้จ่ายรอง + ข้อสังเกต */
   const yrSrc=PLS.branch==='all'?F.actual:(F.branch&&F.branch[PLS.branch]);
   const yrMs=yrSrc?PL_MONKEY.map((k,i)=>i+1).filter(mm=>yrSrc[PL_MONKEY[mm-1]]&&yrSrc[PL_MONKEY[mm-1]][0]>0):[];
@@ -3077,6 +3085,7 @@ function bindPL(){
   const ly=$('#plLY'); if(ly) ly.onchange=e=>{ PLS.cmpLY=e.target.checked; r(); };
   const so=$('#plSort'); if(so) so.onchange=e=>{ PLS.sort=e.target.value; r(); };
   const ta=$('#plToggleAll'); if(ta) ta.onclick=()=>{ PLS.showSub=!PLS.showSub; PLS.open={}; r(); };
+  document.querySelectorAll('#pl [data-plu]').forEach(bt=>bt.onclick=()=>{ if(PLS.unit===bt.dataset.plu) return; PLS.unit=bt.dataset.plu; try{ localStorage.setItem('sf-pl-money',PLS.unit); }catch(e){} r(); });
   document.querySelectorAll('.pltg').forEach(btn=>btn.onclick=()=>{ const id=btn.dataset.tg, cur=(id in PLS.open)?!!PLS.open[id]:PLS.showSub; PLS.open[id]=!cur; r(); });
   const ad=$('#plAdd'); if(ad) ad.onchange=e=>{ const c=e.target.value; PLS.cmp=PLS.cmp||[]; if(c&&!PLS.cmp.includes(c)&&PLS.cmp.length<4) PLS.cmp.push(c); r(); };
   document.querySelectorAll('[data-plrm]').forEach(bt=>bt.onclick=()=>{ PLS.cmp=(PLS.cmp||[]).filter(x=>x!==bt.dataset.plrm); r(); });
