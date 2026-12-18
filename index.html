@@ -1969,7 +1969,8 @@ table tr.hi td .pill.neg{color:#C82A40}table tr.hi td .pill.pos{color:#08794F}
 .plks5.bt .plkv{font-size:clamp(15px,1.45vw,26px);letter-spacing:-.01em}
 @media (min-width:1101px) and (max-width:1300px){.plks5.bt .plk{padding:14px 14px}.plks5.bt .plkv{font-size:15px}}
 @media (max-width:600px){.plks5.bt .plk{padding:14px 12px}.plks5.bt .plkv{font-size:14.5px}}
-.plbar .plunit{margin-left:auto;display:inline-flex;gap:2px;background:#EEF1F5;border-radius:999px;padding:3px;flex-shrink:0}
+.plbar .plunit,#pl .plblock>.grp.big .plunit{margin-left:auto;display:inline-flex;gap:2px;background:#EEF1F5;border-radius:999px;padding:3px;flex-shrink:0}
+#pl .plblock>.grp.big:has(.plunit){flex-wrap:wrap;row-gap:8px}
 @media (max-width:1100px){.plks5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .plk{background:#fff;border:1px solid rgba(15,23,42,.05);border-radius:18px;padding:16px 20px;box-shadow:0 8px 22px -18px rgba(15,23,42,.3)}
 .plkl{font-size:13px;color:#7B8494;font-weight:600}
@@ -2920,6 +2921,7 @@ function plSection(m){
   /* เก็บเป็นล้านบาท · ทั้งบริษัทแสดงเป็น M · รายสาขาแสดงเป็น K */
   const fmOf=br=>v=>v==null?'—':(PLS.unit==='b'?BT(v):(br?KM(v):MM(v)));
   const fm=fmOf(PLS.branch!=='all');
+  const unitTg=`<span class="cosm-unit plunit" role="group" aria-label="หน่วยเงิน"><button type="button" data-plu="m" class="${PLS.unit==='b'?'':'on'}">ล้านบาท</button><button type="button" data-plu="b" class="${PLS.unit==='b'?'on':''}">บาท</button></span>`;
   const pc=(v,base)=>v==null?'—':(v/base*100).toFixed(1)+'%';
   const dl=(a,b)=>{ if(a==null||b==null) return '—'; const d=a-b; return (d>0?'+':(d<0?'−':''))+fm(Math.abs(d)); };
   const rowsOut=[];
@@ -2987,7 +2989,7 @@ function plSection(m){
       <label class="plchip"><input type="checkbox" id="plLM" ${PLS.cmpLM&&!cmpMode?'checked':''} ${cmpMode?'disabled':''}> เทียบ${months.length===1?'เดือน':'ช่วง'}ก่อน${pm.length?` (${RNG(pm)} ${YEAR})`:''}</label>
       <label class="plchip"><input type="checkbox" id="plLY" ${PLS.cmpLY&&lyHas&&!cmpMode?'checked':''} ${!lyHas||cmpMode?'disabled':''}> เทียบ LY (${RNG(months)} ${YEAR-1})${!lyHas?' <span class="hint">(ไม่มีข้อมูล LY ของเดือนนี้)</span>':''}</label>
       ${isJD()&&JD_CLOSED.size?`<label class="plchip" title="สาขาที่ไม่มีงบในเดือนล่าสุดของไฟล์"><input type="checkbox" id="plClosed" ${PLS.closed?'checked':''}> รวมสาขาปิด (${JD_CLOSED.size})</label>`:''}
-      <span class="cosm-unit plunit" role="group" aria-label="หน่วยเงิน"><button type="button" data-plu="m" class="${PLS.unit==='b'?'':'on'}">ล้านบาท</button><button type="button" data-plu="b" class="${PLS.unit==='b'?'on':''}">บาท</button></span>
+      ${unitTg}
     </div>`;
   const sub=`${fallback?label(lastM)+' (เดือนล่าสุดที่มีงบกำไรขาดทุน)':scopeLabel()} · ${PLS.branch==='all'?'ทั้งบริษัท':'สาขา '+brName(PLS.branch)} · หน่วย: บาท`;
   /* ---------- การ์ด "จากรายได้สู่กำไรสุทธิ" (KPI + waterfall) และการ์ด "ต้นทุนและค่าใช้จ่าย" ---------- */
@@ -3021,7 +3023,7 @@ function plSection(m){
   const topCard=cmpMode?`<div class="strip">${ents.map(e=>{ const ni=idx('net').index; if(!e.v) return `<div class="st"><div class="l">${e.name}</div><div class="v">—</div><div class="s">ไม่มีงบช่วงนี้</div></div>`;
         const np=e.v[0]?e.v[ni]/e.v[0]*100:null;
         return `<div class="st ${np==null?'':cls(np)}"><div class="l">${e.name}</div><div class="v">${np==null?'—':np.toFixed(1)+'%'}</div><div class="s">กำไรสุทธิ ${fmOf(e.br)(e.v[ni])} · รายได้ ${fmOf(e.br)(e.v[0])}</div></div>`; }).join('')}</div>`
-    :`<div class="plblock"><div class="grp big">จากรายได้สู่กำไรสุทธิ<span class="gr">${perLbl}</span></div>
+    :`<div class="plblock"><div class="grp big">จากรายได้สู่กำไรสุทธิ<span class="gr">${perLbl}</span>${unitTg}</div>
       <div class="plks5${PLS.unit==='b'?' bt':''}">${kpiT('รายได้รวม','revenue')}${kpiT('ต้นทุนขาย (COS)','cogs',false,true)}${kpiT('ค่าแรง (COL)','labor',false,true)}${kpiT('กำไรจากการดำเนินงาน (OP)','op')}${kpiT('กำไรสุทธิ','net',true)}</div>
       ${waterfall?`<div class="plwfw">${waterfall}</div><div class="plwfn">หน่วย: ${PLS.unit==='b'?'บาท':(isCo?'ล้านบาท':'พันบาท')} · SG&amp;A, OPEX, ส่วนกลาง, ค่าเสื่อม ตัวเลขใต้ชื่อคือ % ของรายได้</div>`:''}</div>`;
   /* การ์ดต้นทุนและค่าใช้จ่าย: %COS / %COL + กราฟแยกต้นทุนหลัก/ค่าใช้จ่ายรอง + ข้อสังเกต */
